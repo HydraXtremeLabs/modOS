@@ -1,0 +1,7 @@
+type = process
+command = /etc/sv/polkitd/run
+restart = true
+smooth-recovery = true
+depends-on = loginready
+depends-on = dbus
+logfile = /var/log/polkitd.log

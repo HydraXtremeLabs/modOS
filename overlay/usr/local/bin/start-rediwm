@@ -1,0 +1,113 @@
+#!/bin/sh
+
+if [ "$(id -u)" -eq 0 ]; then
+  echo "start-rediwm: do not run as root; log in as a regular user." >&2
+  exit 1
+fi
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+  mkdir -p -m 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || {
+    export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
+    mkdir -p -m 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+  }
+fi
+chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+LOGDIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+mkdir -p "$LOGDIR" 2>/dev/null || true
+LOGFILE="$LOGDIR/rediwm.log"
+ln -sfn "$LOGFILE" /tmp/rediwm.log 2>/dev/null || true
+
+# Wait briefly for seatd socket and DRM card devices to settle
+WAIT_I=0
+while [ "$WAIT_I" -lt 30 ]; do
+  HAS_SEAT=0
+  HAS_CARD=0
+  [ -S /run/seatd.sock ] && HAS_SEAT=1
+  for c in /dev/dri/card*; do
+    [ -e "$c" ] && HAS_CARD=1 && break
+  done
+  [ "$HAS_SEAT" -eq 1 ] && [ "$HAS_CARD" -eq 1 ] && break
+  WAIT_I=$((WAIT_I + 1))
+  sleep 0.1
+done
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=rediwm
+export MOZ_ENABLE_WAYLAND=1
+
+unset WLR_DRM_NO_ATOMIC WLR_DRM_NO_MODIFIERS LIBGL_ALWAYS_SOFTWARE WLR_RENDERER_ALLOW_SOFTWARE WLR_DRM_DEVICES
+
+HAS_RENDER=0
+for r in /dev/dri/renderD*; do
+  [ -e "$r" ] && HAS_RENDER=1 && break
+done
+
+HAS_HW_GPU=0
+HW_DRM_CARDS=""
+if [ "$HAS_RENDER" -eq 1 ]; then
+  for card in /sys/class/drm/card[0-9]*; do
+    case "$card" in
+      *-*) continue ;;
+    esac
+    [ -e "$card/device" ] || continue
+    drv=""
+    [ -e "$card/device/driver" ] && drv="$(basename "$(readlink -f "$card/device/driver" 2>/dev/null)" 2>/dev/null || true)"
+    case "$drv" in
+      simpledrm|simple-framebuffer|"") continue ;;
+    esac
+    vendor="$(cat "$card/device/vendor" 2>/dev/null || true)"
+    case "$vendor" in
+      0x10de|0x1002|0x8086)
+        case "$drv" in
+          nvidia*|amdgpu|radeon|i915|xe|nouveau)
+            HAS_HW_GPU=1
+            devnode="/dev/dri/$(basename "$card")"
+            if [ -e "$devnode" ]; then
+              if [ -z "$HW_DRM_CARDS" ]; then
+                HW_DRM_CARDS="$devnode"
+              else
+                HW_DRM_CARDS="$HW_DRM_CARDS:$devnode"
+              fi
+            fi
+            ;;
+        esac
+        ;;
+    esac
+  done
+fi
+
+export WLR_RENDERER=gles2
+export WLR_NO_HARDWARE_CURSORS=1
+if [ "$HAS_HW_GPU" -eq 1 ] && [ -n "$HW_DRM_CARDS" ]; then
+  export WLR_DRM_DEVICES="$HW_DRM_CARDS"
+else
+  export WLR_RENDERER_ALLOW_SOFTWARE=1
+  export LIBGL_ALWAYS_SOFTWARE=1
+fi
+
+{
+  echo "=== start-rediwm: $(date -Is 2>/dev/null || date) ==="
+  echo "kernel: $(uname -a)"
+  echo "drm devices:"
+  for card in /sys/class/drm/card[0-9]*; do
+    case "$card" in *-*) continue ;; esac
+    [ -e "$card" ] || continue
+    drv="none"
+    [ -e "$card/device/driver" ] && drv="$(basename "$(readlink -f "$card/device/driver" 2>/dev/null)" 2>/dev/null || echo unknown)"
+    ven="$(cat "$card/device/vendor" 2>/dev/null || echo none)"
+    echo "  /dev/dri/$(basename "$card"): driver=$drv vendor=$ven"
+  done
+  ls -la /dev/dri/ /run/seatd.sock 2>&1 || true
+  echo "env: WLR_RENDERER=${WLR_RENDERER:-} WLR_DRM_DEVICES=${WLR_DRM_DEVICES:-} WLR_NO_HARDWARE_CURSORS=${WLR_NO_HARDWARE_CURSORS:-} WLR_DRM_NO_ATOMIC=${WLR_DRM_NO_ATOMIC:-} WLR_DRM_NO_MODIFIERS=${WLR_DRM_NO_MODIFIERS:-} LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-} WLR_RENDERER_ALLOW_SOFTWARE=${WLR_RENDERER_ALLOW_SOFTWARE:-}"
+} >"$LOGFILE" 2>&1
+
+/usr/bin/dbus-run-session -- /usr/bin/rediwm "$@" >>"$LOGFILE" 2>&1
+rc=$?
+stty sane 2>/dev/null || true
+
+if [ "$rc" -ne 0 ]; then
+  echo "start-rediwm: rediwm exited with status $rc (log: $LOGFILE)" >&2
+fi
+exit "$rc"

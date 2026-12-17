@@ -1,0 +1,10 @@
+type = process
+command = /usr/bin/agetty --autologin legion --noclear tty1 38400 linux
+restart = true
+termsignal = HUP
+inittab-id = 1
+inittab-line = tty1
+depends-on = loginready
+depends-on = udev-trigger
+depends-on = seatd
+waits-for = dbus

@@ -1,0 +1,5 @@
+type = scripted
+command = /etc/dinit.d/scripts/sysctl.sh
+depends-on = procfs
+depends-on = sysfs
+depends-on = root

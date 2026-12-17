@@ -1,0 +1,5 @@
+type = scripted
+command = /usr/bin/ifconfig lo 127.0.0.1 up
+stop-command = /usr/bin/ifconfig lo down
+depends-on = root
+depends-on = sysctl

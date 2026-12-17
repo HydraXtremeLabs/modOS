@@ -1,0 +1,7 @@
+type = process
+command = /usr/bin/seatd -g seat
+restart = true
+smooth-recovery = true
+depends-on = loginready
+depends-on = udev-trigger
+logfile = /var/log/seatd.log

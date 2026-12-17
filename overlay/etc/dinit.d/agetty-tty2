@@ -1,0 +1,8 @@
+type = process
+command = /usr/bin/agetty tty2 38400 linux
+restart = true
+termsignal = HUP
+inittab-id = 2
+inittab-line = tty2
+depends-on = loginready
+depends-on = udev-trigger

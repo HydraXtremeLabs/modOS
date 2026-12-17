@@ -1,0 +1,5 @@
+type = scripted
+command = /etc/dinit.d/scripts/bootmisc.sh
+depends-on = localmount
+depends-on = hostname
+depends-on = dmesg

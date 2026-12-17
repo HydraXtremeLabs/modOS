@@ -1,0 +1,35 @@
+---
+componentName: modos
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 960px,620px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName:         "modOS"
+    shortProductName:    "modOS"
+    version:             "0.1"
+    shortVersion:        "0.1"
+    versionedName:       "modOS 0.1 Xtreme"
+    shortVersionedName:  "modOS 0.1"
+    bootloaderEntryName: "modOS"
+    productUrl:          "https://github.com/oxydizer/rediwm"
+    supportUrl:          "https://github.com/oxydizer/rediwm"
+
+images:
+    productIcon:         "icon.png"
+    productLogo:         "logo.png"
+    productWallpaper:    "modos-installer-bg.png"
+    productWelcome:      "logo.png"
+
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+style:
+    SidebarBackground:        "#0d0f12"
+    SidebarText:              "#c0caf5"
+    SidebarTextCurrent:       "#ffffff"
+    SidebarBackgroundCurrent: "#1f2430"

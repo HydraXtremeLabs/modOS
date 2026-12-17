@@ -1,0 +1,166 @@
+#!/bin/sh
+set -e
+
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
+
+UID_NUM="$(id -u)"
+GID_NUM="$(id -g)"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_NUM}}"
+
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+  sudo mkdir -p "$XDG_RUNTIME_DIR"
+  sudo chown "${UID_NUM}:${GID_NUM}" "$XDG_RUNTIME_DIR"
+  sudo chmod 0700 "$XDG_RUNTIME_DIR"
+else
+  chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || sudo chmod 0700 "$XDG_RUNTIME_DIR"
+fi
+
+# 1. Actively probe VirtIO and PCI display DRM drivers before launching Wayland
+for mf in /sys/bus/virtio/devices/*/modalias; do
+  [ -r "$mf" ] || continue
+  m="$(cat "$mf" 2>/dev/null || true)"
+  [ -n "$m" ] && sudo /usr/bin/modprobe -q "$m" 2>/dev/null || true
+done
+
+NV_BLACKLISTED=0
+grep -q 'modprobe\.blacklist=nvidia' /proc/cmdline 2>/dev/null && NV_BLACKLISTED=1
+for dev in /sys/bus/pci/devices/*; do
+  [ -r "$dev/class" ] || continue
+  cls="$(cat "$dev/class" 2>/dev/null || true)"
+  case "$cls" in
+    0x03*)
+      vendor="$(cat "$dev/vendor" 2>/dev/null || true)"
+      if [ "$NV_BLACKLISTED" -eq 1 ] && [ "$vendor" = "0x10de" ] && [ -e /dev/dri/card0 ]; then
+        continue
+      fi
+      m="$(cat "$dev/modalias" 2>/dev/null || true)"
+      [ -n "$m" ] && sudo /usr/bin/modprobe -q "$m" 2>/dev/null || true
+      ;;
+  esac
+done
+
+for m in virtio_gpu bochs qxl vmwgfx cirrus vboxvideo simpledrm; do
+  sudo /usr/bin/modprobe -q "$m" 2>/dev/null || true
+done
+
+# 2. Ensure udevd is running and trigger pci/virtio/drm/block/input nodes
+if ! pgrep -x udevd >/dev/null 2>&1; then
+  if [ -S /run/dinitctl ]; then
+    sudo dinitctl -s start udevd 2>/dev/null || sudo /usr/bin/udevd --daemon
+  else
+    sudo /usr/bin/udevd --daemon
+  fi
+fi
+for sub in pci virtio drm block input; do
+  sudo /usr/bin/udevadm trigger --action=add --subsystem-match="$sub" 2>/dev/null || true
+done
+sudo /usr/bin/udevadm settle 2>/dev/null || true
+
+# Wait up to 5s (25 x 0.2s) for /dev/dri/card* to appear
+i=0
+HAS_DRM=0
+while [ "$i" -lt 25 ]; do
+  for c in /dev/dri/card*; do
+    if [ -e "$c" ]; then
+      HAS_DRM=1
+      break
+    fi
+  done
+  [ "$HAS_DRM" -eq 1 ] && break
+  sleep 0.2
+  i=$((i + 1))
+done
+
+# 3. Ensure system D-Bus is running (required by kpmcore_externalcommand & udisks2)
+if [ ! -S /run/dbus/system_bus_socket ]; then
+  if [ -S /run/dinitctl ]; then
+    sudo dinitctl -s start dbus 2>/dev/null || true
+  fi
+  if [ ! -S /run/dbus/system_bus_socket ]; then
+    sudo mkdir -p /run/dbus
+    sudo chown 22:22 /run/dbus
+    sudo /usr/bin/dbus-daemon --system --fork --nopidfile
+  fi
+fi
+
+# 4. Ensure seatd is running for Wayland seat access
+if [ ! -S /run/seatd.sock ] && [ -S /run/dinitctl ]; then
+  sudo dinitctl -s start seatd 2>/dev/null || true
+fi
+
+launch_cage_hw() {
+  env \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    WLR_NO_HARDWARE_CURSORS=1 \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    /usr/bin/cage -s -- /bin/sh -c 'exec sudo -E env \
+      WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+      XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+      LIBGL_ALWAYS_SOFTWARE=1 \
+      GALLIUM_DRIVER=llvmpipe \
+      MESA_LOADER_DRIVER_OVERRIDE=llvmpipe \
+      QT_QPA_PLATFORM="wayland;xcb" \
+      QT_WAYLAND_DISABLE_WINDOWDECORATION=1 \
+      QT_QUICK_BACKEND=software \
+      LANG=C.UTF-8 \
+      LC_ALL=C.UTF-8 \
+      /usr/bin/calamares "$@"' -- "$@"
+}
+
+launch_cage_pixman() {
+  env \
+    XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+    WLR_RENDERER=pixman \
+    WLR_NO_HARDWARE_CURSORS=1 \
+    LIBGL_ALWAYS_SOFTWARE=1 \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    /usr/bin/cage -s -- /bin/sh -c 'exec sudo -E env \
+      WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+      XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+      LIBGL_ALWAYS_SOFTWARE=1 \
+      GALLIUM_DRIVER=llvmpipe \
+      MESA_LOADER_DRIVER_OVERRIDE=llvmpipe \
+      QT_QPA_PLATFORM="wayland;xcb" \
+      QT_WAYLAND_DISABLE_WINDOWDECORATION=1 \
+      QT_QUICK_BACKEND=software \
+      LANG=C.UTF-8 \
+      LC_ALL=C.UTF-8 \
+      /usr/bin/calamares "$@"' -- "$@"
+}
+
+if [ "$HAS_DRM" -eq 1 ] && [ -x /usr/bin/cage ]; then
+  HAS_3D=0
+  for r in /dev/dri/renderD*; do
+    [ -e "$r" ] && HAS_3D=1 && break
+  done
+  if [ "$HAS_3D" -eq 1 ]; then
+    for c in /dev/dri/card*; do
+      [ -e "$c" ] || continue
+      drv=""
+      [ -e "/sys/class/drm/$(basename "$c")/device/driver" ] && \
+        drv="$(basename "$(readlink -f "/sys/class/drm/$(basename "$c")/device/driver" 2>/dev/null)" 2>/dev/null || true)"
+      case "$drv" in
+        simple*|bochs*|cirrus*|qxl*) HAS_3D=0 ;;
+      esac
+    done
+  fi
+
+  if [ "$HAS_3D" -eq 1 ]; then
+    if launch_cage_hw "$@"; then
+      exit 0
+    fi
+  fi
+  if launch_cage_pixman "$@"; then
+    exit 0
+  fi
+fi
+
+exec sudo -E env \
+  QT_QPA_PLATFORM=linuxfb \
+  QT_QPA_GENERIC_PLUGINS=evdevkeyboard,evdevmouse \
+  LANG=C.UTF-8 \
+  LC_ALL=C.UTF-8 \
+  /usr/bin/calamares "$@"

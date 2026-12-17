@@ -1,0 +1,3 @@
+type = scripted
+command = /etc/dinit.d/scripts/udev-trigger.sh
+depends-on = udevd

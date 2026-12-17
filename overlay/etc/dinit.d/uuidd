@@ -1,0 +1,6 @@
+type = process
+command = /etc/sv/uuidd/run
+restart = true
+smooth-recovery = true
+depends-on = loginready
+logfile = /var/log/uuidd.log

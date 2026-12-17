@@ -1,0 +1,11 @@
+type = internal
+depends-on = loginready
+waits-for = network
+waits-for = staticroute
+waits-for = netmount
+waits-for = local
+waits-for = agetty-tty1
+waits-for = agetty-tty2
+waits-for = agetty-ttyS0
+waits-for = udevd
+waits-for.d = boot.d

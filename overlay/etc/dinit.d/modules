@@ -1,0 +1,3 @@
+type = scripted
+command = /etc/dinit.d/scripts/modules.sh
+depends-on = devfs

@@ -1,0 +1,4 @@
+type = scripted
+command = /usr/bin/swapon -a
+stop-command = /usr/bin/swapoff -a
+depends-on = root

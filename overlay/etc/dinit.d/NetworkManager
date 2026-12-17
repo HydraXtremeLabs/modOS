@@ -1,0 +1,8 @@
+type = process
+command = /usr/bin/NetworkManager -n
+restart = true
+smooth-recovery = true
+depends-on = loginready
+depends-on = dbus
+depends-on = udevd
+logfile = /var/log/NetworkManager.log

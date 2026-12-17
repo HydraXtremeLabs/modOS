@@ -1,0 +1,22 @@
+# modOS RediWM Configuration (Monochrome Dark Aero)
+
+[input]
+cursor_theme = "Vanilla-DMZ-AA"
+
+[compositor]
+dark_mode = true
+icon_theme = "Papirus-Dark"
+default_terminal = "foot"
+wallpaper = "/usr/share/backgrounds/modos/modos-dark-aero.png"
+
+[[autostart]]
+cmd = "swaybg -i /usr/share/backgrounds/modos/modos-dark-aero.png -m fill"
+
+[[autostart]]
+cmd = "pipewire"
+
+[[autostart]]
+cmd = "pipewire-pulse"
+
+[[autostart]]
+cmd = "wireplumber"

@@ -1,0 +1,13 @@
+#!/bin/sh
+if [ -e /dev/disk/by-uuid/aa509d2b-8300-4940-afdd-d1c5aabf65d6 ]; then
+  cat <<'ENTRY'
+menuentry "Venom Linux" {
+    insmod gzio
+    insmod part_gpt
+    insmod ext2
+    search --no-floppy --fs-uuid --set=root aa509d2b-8300-4940-afdd-d1c5aabf65d6
+    linux /boot/vmlinuz-linux root=UUID=aa509d2b-8300-4940-afdd-d1c5aabf65d6 ro quiet init=/usr/bin/dinit
+    initrd /boot/initrd-linux.img
+}
+ENTRY
+fi

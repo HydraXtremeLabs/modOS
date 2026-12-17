@@ -1,0 +1,5 @@
+type = scripted
+command = /etc/dinit.d/scripts/network.sh start
+stop-command = /etc/dinit.d/scripts/network.sh stop
+depends-on = loopback
+depends-on = modules

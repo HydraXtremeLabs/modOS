@@ -1,0 +1,6 @@
+type = process
+command = /etc/sv/ip6tables/run
+restart = true
+smooth-recovery = true
+depends-on = loginready
+logfile = /var/log/ip6tables.log

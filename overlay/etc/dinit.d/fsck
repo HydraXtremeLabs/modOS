@@ -1,0 +1,5 @@
+type = scripted
+command = /etc/dinit.d/scripts/fsck.sh
+depends-on = devfs
+depends-on = modules
+options = starts-on-console

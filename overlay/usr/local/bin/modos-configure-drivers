@@ -1,0 +1,40 @@
+#!/bin/sh
+set -e
+
+HAS_NVIDIA=0
+for v in /sys/bus/pci/devices/*/vendor; do
+    [ -r "$v" ] || continue
+    if grep -qi '^0x10de$' "$v" 2>/dev/null; then
+        HAS_NVIDIA=1
+        break
+    fi
+done
+
+if [ "$HAS_NVIDIA" -eq 0 ] && command -v lspci >/dev/null 2>&1; then
+    if lspci -n 2>/dev/null | grep -qi '10de:'; then
+        HAS_NVIDIA=1
+    fi
+fi
+
+mkdir -p /etc/modprobe.d /etc/modules-load.d
+if [ "$HAS_NVIDIA" -eq 1 ]; then
+    rm -f /etc/modprobe.d/blacklist-nvidia.conf
+    printf 'blacklist nouveau\noptions nouveau modeset=0\noptions nvidia_drm modeset=1 fbdev=1\n' > /etc/modprobe.d/nvidia.conf
+    printf 'nvidia\nnvidia_modeset\nnvidia_uvm\nnvidia_drm\n' > /etc/modules-load.d/nvidia.conf
+    if [ -f /etc/default/grub ]; then
+        if ! grep -q 'nvidia_drm.modeset=1' /etc/default/grub; then
+            sed -i -E "s/^(GRUB_CMDLINE_LINUX_DEFAULT=[\"'])(.*)([\"'])$/\1\2 nvidia_drm.modeset=1\3/" /etc/default/grub
+        fi
+        if ! grep -q 'nvidia_drm.fbdev=1' /etc/default/grub; then
+            sed -i -E "s/^(GRUB_CMDLINE_LINUX_DEFAULT=[\"'])(.*)([\"'])$/\1\2 nvidia_drm.fbdev=1\3/" /etc/default/grub
+        fi
+    fi
+else
+    rm -f /etc/modprobe.d/nvidia.conf /etc/modules-load.d/nvidia.conf
+    if [ -f /etc/default/grub ]; then
+        sed -i 's/ nvidia_drm\.modeset=1//g; s/nvidia_drm\.modeset=1 //g; s/nvidia_drm\.modeset=1//g' /etc/default/grub
+        sed -i 's/ nvidia_drm\.fbdev=1//g; s/nvidia_drm\.fbdev=1 //g; s/nvidia_drm\.fbdev=1//g' /etc/default/grub
+    fi
+    printf 'blacklist nvidia\nblacklist nvidia_drm\nblacklist nvidia_modeset\nblacklist nvidia_uvm\n' > /etc/modprobe.d/blacklist-nvidia.conf
+fi
+exit 0

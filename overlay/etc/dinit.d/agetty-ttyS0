@@ -1,0 +1,7 @@
+type = process
+command = /usr/bin/agetty -L ttyS0 115200 vt100
+restart = true
+termsignal = HUP
+inittab-id = S0
+inittab-line = ttyS0
+depends-on = loginready

@@ -1,0 +1,6 @@
+type = process
+command = /etc/sv/wpa_supplicant/run
+restart = true
+smooth-recovery = true
+depends-on = loginready
+logfile = /var/log/wpa_supplicant.log

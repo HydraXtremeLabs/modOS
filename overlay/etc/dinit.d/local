@@ -1,0 +1,6 @@
+type = scripted
+command = /etc/dinit.d/scripts/local.sh start
+stop-command = /etc/dinit.d/scripts/local.sh stop
+depends-on = localmount
+depends-on = bootmisc
+waits-for = network

@@ -1,0 +1,9 @@
+*.iso
+*.img
+*.part*
+*.log
+*.tar.*
+*.zst
+*.bak
+.DS_Store
+release-*/

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Prepare installed-target dracut config (strip live-ISO-only modules).
+set -e
+ROOT="${1:-}"
+CONFD="$ROOT/etc/dracut.conf.d"
+mkdir -p "$CONFD"
+rm -f "$CONFD/10-modos-live.conf"
+
+NV_DRIVERS=""
+for v in /sys/bus/pci/devices/*/vendor; do
+    [ -r "$v" ] || continue
+    if grep -qi '^0x10de$' "$v" 2>/dev/null; then
+        NV_DRIVERS=" nvidia nvidia_modeset nvidia_uvm nvidia_drm"
+        break
+    fi
+done
+
+cat > "$CONFD/10-modos-target.conf" <<EOF2
+omit_dracutmodules+=" dmsquash-live pollcdrom "
+add_drivers+=" ext4 nvme ahci virtio_blk virtio_pci${NV_DRIVERS} virtio_gpu bochs qxl vmwgfx amdgpu radeon i915 "
+EOF2
+exit 0
